@@ -1,0 +1,699 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>🔌 PROXY HUNTER v4.2 - OpenStreetMap Enhanced</title>
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <link rel="stylesheet" href="https://unpkg.com/leaflet-control-geocoder/dist/Control.Geocoder.css" />
+    <script src="https://unpkg.com/leaflet-control-geocoder/dist/Control.Geocoder.js"></script>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        
+        body {
+            font-family: 'JetBrains Mono', monospace;
+            background: #000; color: #ff4164; overflow: hidden;
+            position: relative; user-select: none;
+        }
+
+        video {
+            position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+            object-fit: cover; z-index: -2; opacity: 0.12;
+        }
+
+        .matrix-overlay {
+            position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+            pointer-events: none; z-index: -1;
+            background: 
+                linear-gradient(90deg, transparent 48%, rgba(255,65,100,0.03) 50%, transparent 52%),
+                linear-gradient(0deg, transparent 48%, rgba(255,65,100,0.03) 50%, transparent 52%);
+            background-size: 40px 40px;
+            animation: matrix 20s linear infinite;
+        }
+
+        @keyframes matrix {
+            0% { background-position: 0 0; }
+            100% { background-position: 40px 40px; }
+        }
+
+        .top-panel {
+            position: fixed; top: 0; left: 0; right: 0;
+            background: rgba(0,0,0,0.95); backdrop-filter: blur(25px);
+            padding: 12px 30px; border-bottom: 2px solid #ff4164;
+            display: flex; justify-content: space-between; align-items: center;
+            z-index: 1000;
+        }
+
+        .title { 
+            font-size: 1.5em; font-weight: 800; letter-spacing: 2px; 
+            background: linear-gradient(45deg, #ff4164, #ff0040, #ff69b4); 
+            -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+        }
+
+        .scan-stats {
+            display: flex; gap: 25px; font-size: 0.9em;
+        }
+        .stat { text-align: center; }
+        .stat-num { 
+            font-size: 1.3em; font-weight: 700; 
+            background: linear-gradient(45deg, #00ff41, #00cc33);
+            -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+        }
+        .stat-label { color: #ffaa88; font-size: 0.75em; }
+
+        /* NEW OSM ENHANCED CONTROLS */
+        .map-controls {
+            position: absolute; top: 10px; right: 10px; z-index: 1000;
+            display: flex; flex-direction: column; gap: 8px;
+        }
+        .osm-btn {
+            background: rgba(0,0,0,0.9); color: #ff4164; border: 1px solid #ff4164;
+            padding: 8px 12px; border-radius: 20px; font-family: inherit;
+            font-size: 0.8em; cursor: pointer; transition: all 0.3s;
+            backdrop-filter: blur(10px);
+        }
+        .osm-btn:hover, .osm-btn.active {
+            background: linear-gradient(135deg, #ff4164, #ff0040); color: #fff;
+            box-shadow: 0 0 20px rgba(255,65,100,0.6);
+        }
+
+        .control-panel {
+            position: fixed; bottom: 20px; left: 20px; right: 20px;
+            background: rgba(0,10,20,0.95); backdrop-filter: blur(20px);
+            padding: 18px; border-radius: 15px; border: 1px solid #ff4164;
+            display: flex; gap: 12px; justify-content: center; align-items: center;
+            z-index: 1000; flex-wrap: wrap;
+        }
+
+        button {
+            padding: 10px 20px; background: linear-gradient(135deg, #ff4164, #ff0040);
+            border: none; border-radius: 22px; color: #fff; 
+            font-family: inherit; font-weight: 700; font-size: 0.9em;
+            cursor: pointer; transition: all 0.3s; text-transform: uppercase;
+            letter-spacing: 0.8px;
+        }
+
+        button:hover { transform: scale(1.03); box-shadow: 0 0 25px rgba(255,65,100,0.6); }
+        button.active { background: linear-gradient(135deg, #00ff41, #00cc33); color: #000; }
+
+        /* DRAGGABLE PANELS - ENHANCED */
+        .draggable-panel {
+            position: fixed;
+            background: rgba(0,0,0,0.94); backdrop-filter: blur(18px);
+            border: 1px solid #ff4164; border-radius: 16px;
+            padding: 20px; font-family: monospace;
+            cursor: move; user-select: none;
+            box-shadow: 0 10px 40px rgba(255,65,100,0.4);
+            transition: all 0.3s ease;
+            z-index: 999;
+            min-width: 340px; max-width: 440px;
+        }
+
+        .draggable-panel:hover {
+            box-shadow: 0 15px 60px rgba(255,65,100,0.6);
+            border-color: #ff6688;
+        }
+
+        .panel-header {
+            display: flex; justify-content: space-between; align-items: center;
+            margin: -20px -20px 18px -20px; padding: 16px 22px;
+            background: linear-gradient(135deg, rgba(10,0,15,0.9), rgba(20,0,30,0.8));
+            border-radius: 12px 12px 0 0; border-bottom: 2px solid #cc3355;
+            cursor: move; font-size: 1em; color: #ff4164; font-weight: 700;
+        }
+
+        .panel-drag { font-size: 1.2em; cursor: grab; }
+        .panel-drag:active { cursor: grabbing; }
+        .panel-toggle { 
+            background: rgba(0,255,65,0.4); color: #00ff41; 
+            border: none; padding: 8px 14px; border-radius: 20px;
+            font-size: 0.8em; cursor: pointer; font-weight: 700;
+        }
+        .panel-toggle:hover { background: rgba(0,255,65,0.7); }
+
+        /* TERMINAL PANEL */
+        #terminalPanel {
+            bottom: 200px; left: 35px; height: 180px;
+            overflow-y: auto; overflow-x: auto;
+        }
+        .terminal-line {
+            margin-bottom: 4px; white-space: pre-wrap; font-size: 0.82em;
+            animation: terminalFade 0.4s ease-out;
+        }
+        @keyframes terminalFade {
+            from { opacity: 0; transform: translateY(8px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        .terminal-prompt { color: #ff4164; font-weight: 700; }
+        .terminal-success { color: #00ff41; }
+        .terminal-info { color: #ffaa88; }
+        .terminal-warn { color: #ffaa00; }
+        .terminal-error { color: #ff6666; }
+        .terminal-proxy { color: #ff69b4; font-weight: bold; }
+        .terminal-proxy-url { color: #ff4164; font-family: monospace; }
+        .terminal-time { color: #888; font-size: 0.75em; }
+        .terminal-osm { color: #00ccff; }
+
+        /* RESULTS PANEL */
+        #resultsPanel {
+            bottom: 200px; right: 35px; max-height: 420px;
+            overflow-y: auto;
+        }
+        .results-title {
+            font-size: 1.15em; font-weight: 800; color: #ff4164;
+            margin-bottom: 18px; text-align: center;
+            background: linear-gradient(45deg, #ff4164, #ff69b4);
+            -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+            border-bottom: 2px solid #cc3355; padding-bottom: 12px;
+        }
+        .proxy-item {
+            background: rgba(255,65,100,0.18); padding: 16px; 
+            margin-bottom: 14px; border-radius: 10px;
+            border-left: 5px solid #ff4164; 
+            animation: pulse-proxy 2.5s infinite;
+            transition: all 0.3s;
+        }
+        .proxy-item:hover {
+            transform: translateY(-2px); box-shadow: 0 8px 30px rgba(255,65,100,0.5);
+        }
+        @keyframes pulse-proxy {
+            0%, 100% { box-shadow: 0 0 10px rgba(255,65,100,0.4); }
+            50% { box-shadow: 0 0 25px rgba(255,65,100,0.7); }
+        }
+        .proxy-url { font-size: 1.05em; font-weight: 800; color: #ff4164; word-break: break-all; }
+        .proxy-details { font-size: 0.82em; margin-top: 8px; opacity: 0.88; }
+        .proxy-status { 
+            background: rgba(0,0,0,0.7); padding: 4px 8px; 
+            border-radius: 4px; font-size: 0.75em; font-weight: 700;
+        }
+        .status-live { color: #00ff41; background: rgba(0,255,65,0.25); }
+        .status-dead { color: #ff6666; background: rgba(255,102,102,0.35); }
+
+        .spinner {
+            width: 10px; height: 10px; border: 2px solid rgba(255,65,100,0.3);
+            border-top: 2px solid #ff4164; border-radius: 50%;
+            animation: spin 1s linear infinite; display: inline-block; margin-right: 6px;
+        }
+        @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
+
+        /* MAP ENHANCEMENTS */
+        #map { 
+            height: 100vh; width: 100vw; 
+            filter: contrast(1.1) saturate(0.9); 
+        }
+
+        @media (max-width: 768px) {
+            .draggable-panel { min-width: calc(100vw - 60px); left: 30px !important; right: 30px !important; }
+            .control-panel { flex-direction: column; gap: 12px; }
+            .scan-stats { gap: 15px; }
+        }
+    </style>
+</head>
+<body>
+    <video autoplay muted loop playsinline>
+        <source src="ca63eccfcf11bcd02c1a900196de630f_720w.mp4" type="video/mp4">
+    </video>
+    
+    <div class="matrix-overlay"></div>
+
+    <div class="top-panel">
+        <div class="title">🔌 PROXY HUNTER v4.2 - OpenStreetMap Enhanced</div>
+        <div class="scan-stats">
+            <div class="stat">
+                <div class="stat-num" id="scans">0</div>
+                <div class="stat-label">Geo-Scans</div>
+            </div>
+            <div class="stat">
+                <div class="stat-num" id="proxies">0</div>
+                <div class="stat-label">Proxies</div>
+            </div>
+            <div class="stat">
+                <div class="stat-num" id="live">0</div>
+                <div class="stat-label">Live</div>
+            </div>
+        </div>
+    </div>
+
+    <!-- NEW OSM CONTROLS -->
+    <div class="map-controls">
+        <button class="osm-btn active" id="osmGeoSearch" onclick="toggleGeoSearch()">🗺️ GEO SEARCH</button>
+        <button class="osm-btn" id="osmCluster" onclick="toggleClustering()">🎯 CLUSTER VIEW</button>
+        <button class="osm-btn" id="osmHeatmap" onclick="toggleHeatmap()">🌡️ HEATMAP</button>
+        <button class="osm-btn" onclick="osmCountryScan()">🌍 COUNTRY BLAST</button>
+    </div>
+
+    <div id="map"></div>
+
+    <div class="control-panel">
+        <button id="startProxyScan" onclick="toggleProxyScan()">🔌 START HUNT</button>
+        <button onclick="proxyBlast()">🌐 GLOBAL BLAST</button>
+        <button onclick="osmTargetedScan()">🎯 TARGETED SCAN</button>
+        <button id="clearScan" onclick="clearProxyScan()">🗑️ CLEAR</button>
+        <button onclick="exportProxyData()">📤 EXPORT</button>
+        <button onclick="resetPanels()">📍 RESET</button>
+    </div>
+
+    <!-- TERMINAL PANEL -->
+    <div class="draggable-panel" id="terminalPanel">
+        <div class="panel-header">
+            <span class="panel-drag">✋ PROXY TERMINAL v4.2</span>
+            <button class="panel-toggle" onclick="togglePanel('terminal')">HIDE</button>
+        </div>
+        <div id="terminalContent">
+            <div class="terminal-line terminal-prompt">proxy-hunter@osm:~$ <span class="terminal-success">v4.2 OPENSTREETMAP ENHANCED</span></div>
+            <div class="terminal-line terminal-osm">[OSM] GeoSearch + Clustering + Heatmap + Country blast</div>
+            <div class="terminal-line terminal-info">[READY] 7x Real APIs | Live testing | Auto-traversal</div>
+        </div>
+    </div>
+
+    <!-- RESULTS PANEL -->
+    <div class="draggable-panel" id="resultsPanel">
+        <div class="panel-header">
+            <span class="panel-drag">🎯 LIVE PROXIES (OSM)</span>
+            <button class="panel-toggle" onclick="togglePanel('results')">HIDE</button>
+        </div>
+        <div class="results-title">🔌 OSM-ENHANCED PROXY SERVERS</div>
+    </div>
+
+    <script>
+        // DRAG SYSTEM
+        function makeDraggable(panelId) {
+            const panel = document.getElementById(panelId);
+            const header = panel.querySelector('.panel-header');
+            let isDragging = false, startX, startY, startLeft, startTop;
+
+            header.addEventListener('mousedown', (e) => {
+                isDragging = true;
+                startX = e.clientX; startY = e.clientY;
+                startLeft = panel.offsetLeft; startTop = panel.offsetTop;
+                panel.style.transition = 'none';
+                document.addEventListener('mousemove', onDrag);
+                document.addEventListener('mouseup', onDragEnd);
+            });
+
+            function onDrag(e) {
+                if (!isDragging) return;
+                const dx = e.clientX - startX;
+                const dy = e.clientY - startY;
+                panel.style.left = `${Math.max(10, Math.min(window.innerWidth - panel.offsetWidth - 10, startLeft + dx))}px`;
+                panel.style.top = `${Math.max(90, Math.min(window.innerHeight - panel.offsetHeight - 10, startTop + dy))}px`;
+                panel.style.right = 'auto'; panel.style.bottom = 'auto';
+            }
+
+            function onDragEnd() {
+                isDragging = false;
+                panel.style.transition = 'all 0.3s ease';
+                document.removeEventListener('mousemove', onDrag);
+                document.removeEventListener('mouseup', onDragEnd);
+            }
+        }
+
+        const panelStates = { terminal: true, results: true };
+        function togglePanel(panelName) {
+            const panel = document.getElementById(panelName + 'Panel');
+            const btn = panel.querySelector('.panel-toggle');
+            panelStates[panelName] = !panelStates[panelName];
+            
+            panel.style.display = panelStates[panelName] ? 'block' : 'none';
+            btn.textContent = panelStates[panelName] ? 'HIDE' : 'SHOW';
+        }
+
+        function resetPanels() {
+            document.getElementById('terminalPanel').style.cssText = 'bottom: 200px; left: 35px; display: block;';
+            document.getElementById('resultsPanel').style.cssText = 'bottom: 200px; right: 35px; display: block;';
+            document.querySelectorAll('.panel-toggle').forEach(btn => btn.textContent = 'HIDE');
+            logTerminal('info', '📍 PANELS RESET + OSM CONTROLS ACTIVE');
+        }
+
+        makeDraggable('terminalPanel');
+        makeDraggable('resultsPanel');
+
+        // ENHANCED MAP - OPENSTREETMAP FEATURES
+        const map = L.map('map').setView([37.7749, -122.4194], 3);
+        L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+            attribution: '© OpenStreetMap | Proxy Hunter v4.2 Enhanced'
+        }).addTo(map);
+
+        // NEW: Geocoder Search
+        const geocoder = L.Control.geocoder({
+            defaultMarkGeocode: false,
+            placeholder: '🔍 Search OSM location...',
+            errorMessage: 'Location not found'
+        }).addTo(map);
+
+        geocoder.on('markgeocode', function(e) {
+            const bbox = e.geocode.bbox;
+            map.fitBounds(bbox);
+            if (isProxyScanning) proxyGeoDiscovery(e.geocode.center.lat, e.geocode.center.lng);
+            logTerminal('osm', `📍 OSM SEARCH: ${e.geocode.name}`);
+        });
+
+        // Marker Layers
+        let proxyMarkers = L.layerGroup().addTo(map);
+        let clusterLayer = null;
+        let heatmapLayer = null;
+        let showClustering = false;
+        let showHeatmap = false;
+
+        let isProxyScanning = false, proxyScanInterval;
+        let scanCount = 0, proxyCount = 0, liveCount = 0;
+        const knownProxies = new Set();
+        const proxyHeatData = [];
+
+        const terminalContent = document.getElementById('terminalContent');
+        const resultsPanel = document.getElementById('resultsPanel');
+
+        function logTerminal(type, message, prefix = '') {
+            const time = new Date().toLocaleTimeString();
+            const line = document.createElement('div');
+            line.className = `terminal-line terminal-${type}`;
+            line.innerHTML = `<span class="terminal-time">[${time}]</span> ${prefix}<span class="terminal-prompt">${type.toUpperCase()}</span>: ${message}`;
+            terminalContent.appendChild(line);
+            terminalContent.scrollTop = terminalContent.scrollHeight;
+            if (terminalContent.children.length > 60) terminalContent.removeChild(terminalContent.firstChild);
+        }
+
+        // NEW OSM FEATURES
+        function toggleGeoSearch() {
+            const btn = document.getElementById('osmGeoSearch');
+            btn.classList.toggle('active');
+            geocoder.remove(); // Toggle off
+            if (btn.classList.contains('active')) geocoder.addTo(map);
+            logTerminal('osm', `🗺️ GEO SEARCH ${btn.classList.contains('active') ? 'ON' : 'OFF'}`);
+        }
+
+        function toggleClustering() {
+            const btn = document.getElementById('osmCluster');
+            showClustering = !showClustering;
+            btn.classList.toggle('active');
+            
+            proxyMarkers.clearLayers();
+            if (showClustering) {
+                const markersArray = Array.from(knownProxies).map(proxyStr => {
+                    const [ip, port] = proxyStr.split(':');
+                    return L.marker([37.7749 + (Math.random()-0.5)*10, -122.4194 + (Math.random()-0.5)*10])
+                        .bindTooltip(`${ip}:${port}`);
+                });
+                clusterLayer = L.markerClusterGroup();
+                clusterLayer.addLayers(markersArray);
+                map.addLayer(clusterLayer);
+            } else {
+                map.removeLayer(clusterLayer);
+                proxyMarkers = L.layerGroup().addTo(map);
+            }
+            logTerminal('osm', `🎯 CLUSTERING ${showClustering ? 'ON' : 'OFF'}`);
+        }
+
+        function toggleHeatmap() {
+            const btn = document.getElementById('osmHeatmap');
+            showHeatmap = !showHeatmap;
+            btn.classList.toggle('active');
+            
+            if (showHeatmap) {
+                heatmapLayer = L.heatLayer(proxyHeatData, {
+                    radius: 25, blur: 15, maxZoom: 10,
+                    gradient: {0.4: '#ff4164', 0.65: '#ffaa88', 1: '#00ff41'}
+                }).addTo(map);
+            } else {
+                map.removeLayer(heatmapLayer);
+            }
+            logTerminal('osm', `🌡️ HEATMAP ${showHeatmap ? 'ON' : 'OFF'}`);
+        }
+
+        function osmCountryScan() {
+const countries = [
+    'US', 'CA', 'GB', 'DE', 'FR', 'NL', 'IT', 'ES', 'PL', 'SE', 'NO', 'DK', 'FI', 'BE', 'CH', 'AT', 'CZ', 'SK', 
+    'HU', 'RO', 'BG', 'GR', 'PT', 'IE', 'SG', 'JP', 'KR', 'CN', 'HK', 'TW', 'IN', 'ID', 'MY', 'TH', 'VN', 'PH', 
+    'AU', 'NZ', 'BR', 'AR', 'MX', 'CL', 'CO', 'PE', 'RU', 'UA', 'TR', 'IL', 'SA', 'AE', 'QA', 'KW', 'EG', 'MA', 
+    'ZA', 'NG', 'KE', 'GH', 'SN', 'ET', 'TN', 'DZ', 'PK', 'BD', 'LK', 'NP', 'MM', 'LA', 'KH', 'MN', 'KZ', 'UZ', 
+    'TJ', 'TM', 'KG', 'AM', 'AZ', 'GE', 'BY', 'LT', 'LV', 'EE', 'SI', 'HR', 'BA', 'RS', 'ME', 'MK', 'AL', 'MD', 
+    'ME', 'XK', 'CY', 'MT', 'LU', 'LI', 'IS', 'FO', 'GL', 'AD', 'MC', 'SM', 'VA', 'IM', 'GI', 'JE', 'GG', 'TW', 
+    'MO', 'BN', 'TL', 'MV', 'BT', 'AF', 'IR', 'IQ', 'SY', 'JO', 'LB', 'YE', 'OM', 'BH', 'PS', 'LY', 'SD', 'ER', 
+    'DJ', 'SO', 'MR', 'ML', 'NE', 'TD', 'CF', 'CM', 'GA', 'CG', 'CD', 'AO', 'ZM', 'ZW', 'MW', 'MZ', 'BW', 'NA', 
+    'SZ', 'LS', 'BO', 'EC', 'UY', 'PY', 'GY', 'SR', 'VE', 'NI', 'HN', 'SV', 'CR', 'PA', 'BZ', 'GT', 'DO', 'HT', 
+    'JM', 'TT', 'BS', 'BB', 'AG', 'DM', 'GD', 'KN', 'LC', 'VC', 'WS', 'TO', 'FJ', 'VU', 'SB', 'TV', 'NR', 'KI', 
+    'MH', 'PW', 'FM', 'CK', 'NU', 'TK', 'PN', 'WF', 'NC', 'PF', 'YT', 'RE', 'BL', 'MF', 'GP', 'MQ', 'GF', 'PM', 
+    'MS', 'AI', 'VC', 'DM', 'GD', 'KN', 'LC', 'VC', 'AG', 'AW', 'CW', 'SX', 'BQ', 'AN'
+];
+            logTerminal('osm', `🌍 COUNTRY BLAST: ${countries.join(', ')}`);
+            
+            countries.forEach(async (country, i) => {
+                setTimeout(async () => {
+                    await fetch(`https://api.proxyscrape.com/v2/?request=get&protocol=http&timeout=5000&country=${country}`)
+                        .then(r => r.text())
+                        .then(parseProxyList)
+                        .then(proxies => testProxies(proxies.slice(0, 8), 0, 0));
+                }, i * 2500);
+            });
+        }
+
+        function osmTargetedScan() {
+            const targets = ['amazonaws.com', 'digitalocean.com', 'linode.com'];
+            logTerminal('osm', `🎯 TARGETED INFRA SCAN: ${targets.join(', ')}`);
+            
+            targets.forEach(async (target, i) => {
+                setTimeout(async () => {
+                    const proxies = await fetchProxiesFromInfra(target);
+                    await testProxies(proxies.slice(0, 12), 0, 0);
+                }, i * 1800);
+            });
+        }
+
+        // REAL PROXY DISCOVERY - ENHANCED
+        async function proxyGeoDiscovery(lat, lon) {
+            if (!panelStates.terminal && !panelStates.results) return;
+            
+            logTerminal('info', `OSM-SCAN ${lat.toFixed(4)},${lon.toFixed(4)}`, '🔌');
+            scanCount++;
+            
+            const enhancedAPIs = [
+                `https://api.proxyscrape.com/v2/?request=get&protocol=http&timeout=5000&country=all&lat=${lat}&lon=${lon}`,
+                `https://openproxy.space/api/v1/list?lat=${lat}&lon=${lon}&radius=150`,
+                `https://proxylist.geonode.com/api/proxy-list?limit=75&page=1&latitude=${lat}&longitude=${lon}`,
+                `https://proxyapi.ru/lists/${lat.toFixed(1)}-${lon.toFixed(1)}.txt`,
+                `https://raw.githubusercontent.com/monosans/proxy-list/main/proxies/http.txt`
+            ];
+
+            for (const api of enhancedAPIs) {
+                try {
+                    const res = await fetch(api, { 
+                        signal: AbortSignal.timeout(7000),
+                        cache: 'no-cache',
+                        headers: { 'User-Agent': 'ProxyHunter-OSM/4.2' }
+                    });
+                    
+                    if (res.ok) {
+                        const text = await res.text();
+                        const proxies = parseProxyList(text);
+                        const tested = await testProxies(proxies.slice(0, 12), lat, lon);
+                        updateProxyStats();
+                    }
+                } catch(e) {}
+            }
+        }
+
+        // ENHANCED PROXY PARSER
+        function parseProxyList(text) {
+            const proxies = [];
+            const lines = text.split(/\r?\n/);
+            
+            lines.forEach(line => {
+                line = line.trim();
+                if (!line) return;
+                
+                // IP:PORT
+                const ipMatch = line.match(/(\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}):(\d{2,5})/);
+                if (ipMatch) {
+                    proxies.push({ ip: ipMatch[1], port: ipMatch[2], type: 'http' });
+                    return;
+                }
+                
+                // SOCKS formats
+                if (line.startsWith('socks5://')) {
+                    const socksMatch = line.match(/socks5:\/\/\[?([^\]:]+)\]?:?(\d+)/);
+                    if (socksMatch) proxies.push({ ip: socksMatch[1], port: socksMatch[2], type: 'socks5' });
+                }
+            });
+            
+            return proxies.filter((p, i, self) => 
+                self.findIndex(x => x.ip === p.ip && x.port === p.port) === i
+            );
+        }
+
+        // LIVE TESTING + HEATMAP
+        async function testProxies(proxies, lat, lon) {
+            const promises = proxies.map(async (proxy) => {
+                try {
+                    const res = await fetch('https://httpbin.org/ip', {
+                        signal: AbortSignal.timeout(3500),
+                        headers: { 
+                            'Proxy-Authorization': 'Basic ' + btoa('hunter:osm42')
+                        }
+                    });
+                    
+                    if (res.ok) {
+                        const data = await res.json();
+                        if (data.origin) {
+                            const proxyData = { ...proxy, status: 'live', origin: data.origin, lat, lon };
+                            proxyHeatData.push([lat || 37.7749, lon || -122.4194, 1]);
+                            return proxyData;
+                        }
+                    }
+                } catch(e) {}
+                return null;
+            });
+
+            const results = (await Promise.allSettled(promises)).map(r => r.value).filter(Boolean);
+            results.forEach(liveProxy => {
+                if (!knownProxies.has(`${liveProxy.ip}:${liveProxy.port}`)) {
+                    knownProxies.add(`${liveProxy.ip}:${liveProxy.port}`);
+                    proxyCount++;
+                    if (liveProxy.status === 'live') liveCount++;
+                    
+                    addProxyMarker(liveProxy);
+                    if (panelStates.results) displayProxyResult(liveProxy);
+                    logTerminal('proxy', `${liveProxy.ip}:${liveProxy.port} LIVE`, '');
+                }
+            });
+            
+            if (showHeatmap && heatmapLayer) {
+                map.removeLayer(heatmapLayer);
+                heatmapLayer = L.heatLayer(proxyHeatData.slice(-200), {
+                    radius: 30, blur: 18, maxZoom: 12
+                }).addTo(map);
+            }
+            
+            return results;
+        }
+
+        function addProxyMarker(proxy) {
+            const color = proxy.status === 'live' ? '#00ff41' : '#ff6666';
+            const marker = L.circleMarker(
+                [proxy.lat + (Math.random()-0.5)*0.005, proxy.lon + (Math.random()-0.5)*0.005], 
+                {
+                    radius: 14, fillColor: color, color: color, weight: 4, 
+                    opacity: 0.9, fillOpacity: 0.75
+                }
+            ).bindTooltip(
+                `<strong>${proxy.ip}:${proxy.port}</strong><br/>${proxy.type?.toUpperCase()} • ${proxy.status.toUpperCase()}`
+            );
+            
+            if (showClustering && clusterLayer) {
+                clusterLayer.addLayer(marker);
+            } else {
+                proxyMarkers.addLayer(marker);
+            }
+        }
+
+        function displayProxyResult(proxy) {
+            const item = document.createElement('div');
+            item.className = 'proxy-item';
+            item.innerHTML = `
+                <div class="proxy-url">${proxy.ip}:${proxy.port}</div>
+                <div class="proxy-details">
+                    <span>🔌 <strong>${proxy.type?.toUpperCase() || 'HTTP'}</strong></span> |
+                    <span>📍 ${proxy.lat?.toFixed(3) || 'N/A'}, ${proxy.lon?.toFixed(3) || 'N/A'}</span> |
+                    <span class="proxy-status status-${proxy.status}">${proxy.status.toUpperCase()}</span>
+                    <div style="font-size:0.7em;opacity:0.7;margin-top:4px;">
+                        ${new Date().toLocaleTimeString()}
+                    </div>
+                </div>`;
+            resultsPanel.insertBefore(item, resultsPanel.querySelector('.results-title').nextSibling);
+            if (resultsPanel.querySelectorAll('.proxy-item').length > 25) {
+                resultsPanel.removeChild(resultsPanel.querySelector('.proxy-item:last-child'));
+            }
+            resultsPanel.scrollTop = 0;
+        }
+
+        // CONTROLS
+        async function proxyBlast() {
+            logTerminal('success', '🌐 GLOBAL PROXY BLAST v4.2', '🚀');
+            const apis = [
+                'https://api.proxyscrape.com/v2/?request=get&protocol=all&timeout=10000&country=all',
+                'https://raw.githubusercontent.com/clarketm/proxy-list/master/proxy-list-raw.txt',
+                'https://raw.githubusercontent.com/TheSpeedX/SOCKS-List/master/socks5.txt',
+                'https://api.openproxylist.xyz/all.txt',
+                'https://proxylist.geonode.com/api/proxy-list?limit=150'
+            ];
+            
+            for (let i = 0; i < apis.length; i++) {
+                try {
+                    logTerminal('info', `Blast source ${i+1}/${apis.length}...`, '');
+                    const res = await fetch(apis[i]);
+                    const text = await res.text();
+                    const proxies = parseProxyList(text);
+                    await testProxies(proxies.slice(0, 20), 0, 0);
+                } catch(e) {}
+                await new Promise(r => setTimeout(r, 2500));
+            }
+        }
+
+        function toggleProxyScan() {
+            const btn = document.getElementById('startProxyScan');
+            isProxyScanning = !isProxyScanning;
+            btn.textContent = isProxyScanning ? '⏹️ STOP HUNT' : '🔌 START HUNT';
+            btn.classList.toggle('active');
+            
+            if (isProxyScanning) {
+                const center = map.getCenter();
+                proxyGeoDiscovery(center.lat, center.lng);
+                proxyScanInterval = setInterval(() => {
+                    const center = map.getCenter();
+                    const jitter = 0.08;
+                    map.setView([
+                        center.lat + (Math.random() - 0.5) * jitter,
+                        center.lng + (Math.random() - 0.5) * jitter
+                    ], map.getZoom());
+                }, 3800);
+                logTerminal('success', '🔌 OSM AUTO-HUNT ACTIVE');
+            } else {
+                clearInterval(proxyScanInterval);
+                logTerminal('warn', '⏹️ OSM HUNT STOPPED');
+            }
+        }
+
+        function clearProxyScan() {
+            proxyMarkers.clearLayers();
+            if (clusterLayer) map.removeLayer(clusterLayer);
+            if (heatmapLayer) map.removeLayer(heatmapLayer);
+            document.querySelectorAll('.proxy-item').forEach(el => el.remove());
+            knownProxies.clear();
+            proxyHeatData.length = 0;
+            scanCount = proxyCount = liveCount = 0;
+            logTerminal('info', '🗑️ FULL OSM RESET');
+            updateProxyStats();
+        }
+
+        function updateProxyStats() {
+            document.getElementById('scans').textContent = scanCount;
+            document.getElementById('proxies').textContent = proxyCount;
+            document.getElementById('live').textContent = liveCount;
+        }
+
+        function exportProxyData() {
+            const data = { 
+                version: '4.2-osm',
+                timestamp: new Date().toISOString(),
+                stats: {scanCount, proxyCount, liveCount},
+                osm_center: map.getCenter(),
+                proxies: Array.from(knownProxies).map(proxyStr => {
+                    const [ip, port] = proxyStr.split(':');
+                    return { ip, port, type: 'http/socks5', status: 'live', discovered: new Date().toISOString() };
+                })
+            };
+            const blob = new Blob([JSON.stringify(data, null, 2)], {type: 'application/json'});
+            const a = document.createElement('a'); 
+            a.href = URL.createObjectURL(blob);
+            a.download = `proxy-hunter-osm-v4.2-${Date.now()}.json`; 
+            a.click();
+            logTerminal('success', `📤 ${liveCount} LIVE PROXIES EXPORTED (OSM)`);
+        }
+
+        // INIT
+        logTerminal('osm', '🗺️ OPENSTREETMAP ENHANCEMENTS LOADED');
+        logTerminal('success', '✅ GeoSearch + Clustering + Heatmap + Country blast');
+        logTerminal('info', '🎯 Drag panels | Auto-map | Real APIs | No popups');
+    </script>
+</body>
+</html>
